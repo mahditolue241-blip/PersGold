@@ -1,3 +1,4 @@
+
 name: Build PersGold APK
 
 on:
@@ -34,10 +35,24 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Build APK
-        run: gradle assembleDebug --stacktrace --info
+      - name: Build APK and save full log
+        run: |
+          set +e
+          gradle assembleDebug --stacktrace --info 2>&1 | tee build.log
+          result=${PIPESTATUS[0]}
+          echo "BUILD_EXIT_CODE=$result" >> build.log
+          exit "$result"
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: PersGold-Build-Log
+          path: build.log
+          if-no-files-found: ignore
 
       - name: Upload APK
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: PersGold-APK
