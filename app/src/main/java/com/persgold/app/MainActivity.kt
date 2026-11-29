@@ -12,6 +12,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -30,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalLayoutDirection
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import java.net.HttpURLConnection
@@ -402,6 +404,7 @@ fun ResultsScreen(onBack: () -> Unit) {
     var results by remember { mutableStateOf<List<MatchResult>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
 
     suspend fun refresh() {
         loading = true
@@ -414,14 +417,18 @@ fun ResultsScreen(onBack: () -> Unit) {
         loading = false
     }
 
-    LaunchedEffect(Unit) { refresh() }
+    LaunchedEffect(Unit) {
+        refresh()
+    }
 
     Column(Modifier.fillMaxSize()) {
         PageHeader("نتایج آخرین هفته", onBack)
         when {
             loading -> LoadingMessage()
-            error.isNotEmpty() -> ErrorMessage(error) { 
-                kotlinx.coroutines.MainScope().launch { refresh() }
+            error.isNotEmpty() -> ErrorMessage(error) {
+                scope.launch {
+                    refresh()
+                }
             }
             results.isEmpty() -> EmptyMessage("هنوز نتیجه‌ای ثبت نشده است.")
             else -> LazyColumn(
