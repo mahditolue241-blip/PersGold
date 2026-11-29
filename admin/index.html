@@ -1,0 +1,318 @@
+
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>پنل مدیریت پرس‌گلد</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fff5f8;color:#29232a;font-family:Tahoma,Arial,sans-serif}
+header{background:linear-gradient(120deg,#a90038,#ed477b);color:white;padding:25px 18px;text-align:center}
+header h1{margin:0 0 8px;font-size:25px}
+header p{margin:0;font-size:13px}
+.container{max-width:950px;margin:25px auto;padding:0 14px}
+.card{background:white;border:1px solid #f4d5e0;border-radius:17px;padding:20px;margin-bottom:18px;box-shadow:0 5px 18px #9d315010}
+h2{font-size:18px;color:#b50043;margin-top:0}
+input,button{font-family:inherit;font-size:14px;border-radius:10px;padding:12px;border:1px solid #e6cbd5}
+input{width:100%;margin:5px 0 12px;background:#fffafd}
+button{border:0;background:#c60048;color:white;cursor:pointer;margin:4px;padding:11px 16px}
+button.secondary{background:#f8e3eb;color:#9e1745}
+button.danger{background:#b42336}
+button:disabled{opacity:.5;cursor:wait}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:15px}
+.tabs button{flex:1;min-width:110px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.table-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:650px;font-size:13px}
+th,td{padding:10px 7px;border-bottom:1px solid #f2dce4;text-align:center}
+th{background:#fff0f5;color:#a9003d}
+td input{min-width:65px;margin:0;padding:8px}
+.status{padding:10px;border-radius:10px;background:#fff0f4;color:#a9003d;margin:12px 0;white-space:pre-wrap}
+.hidden{display:none!important}
+small{color:#8c7780}
+@media(max-width:550px){.grid{grid-template-columns:1fr}.card{padding:15px}}
+</style>
+</head>
+<body>
+<header>
+<h1>پرس‌گلد | PersGold</h1>
+<p>پنل مدیریت اختصاصی رسانه هواداران پرسپولیس</p>
+</header>
+
+<div class="container">
+
+<section class="card" id="loginBox">
+<h2>ورود مدیر</h2>
+<label>ایمیل مدیر</label>
+<input id="email" type="email" placeholder="ایمیل حساب مدیر">
+<label>رمز عبور</label>
+<input id="password" type="password" placeholder="رمز عبور">
+<button id="loginBtn" onclick="login()">ورود به پنل</button>
+<div id="loginMessage" class="status hidden"></div>
+</section>
+
+<section id="dashboard" class="hidden">
+<div class="card">
+<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap">
+<h2>مدیریت اطلاعات پرس‌گلد</h2>
+<button class="secondary" onclick="logout()">خروج از حساب</button>
+</div>
+<div id="message" class="status hidden"></div>
+<div class="tabs">
+<button onclick="showTab('results')">نتایج مسابقات</button>
+<button onclick="showTab('teams')">جدول لیگ</button>
+<button onclick="showTab('fixture')">بازی آینده</button>
+</div>
+</div>
+
+<section id="resultsTab" class="card">
+<h2>ثبت نتیجه مسابقه</h2>
+<div class="grid">
+<div><label>شماره هفته</label><input id="week" type="number" min="1" placeholder="مثلاً 12"></div>
+<div><label>تیم میزبان</label><input id="homeTeam" placeholder="نام تیم میزبان"></div>
+<div><label>تیم میهمان</label><input id="awayTeam" placeholder="نام تیم میهمان"></div>
+<div><label>گل میزبان</label><input id="homeScore" type="number" min="0" placeholder="0"></div>
+<div><label>گل میهمان</label><input id="awayScore" type="number" min="0" placeholder="0"></div>
+</div>
+<button onclick="addResult()">ثبت نتیجه</button>
+<hr style="border:0;border-top:1px solid #f2dce4;margin:22px 0">
+<h2>نتایج ثبت‌شده</h2>
+<div class="table-wrap">
+<table>
+<thead><tr><th>هفته</th><th>میزبان</th><th>نتیجه</th><th>میهمان</th><th>حذف</th></tr></thead>
+<tbody id="resultsList"></tbody>
+</table>
+</div>
+</section>
+
+<section id="teamsTab" class="card hidden">
+<h2>افزودن تیم به جدول لیگ</h2>
+<label>نام تیم</label>
+<input id="newTeam" placeholder="نام تیم">
+<button onclick="addTeam()">افزودن تیم</button>
+<hr style="border:0;border-top:1px solid #f2dce4;margin:22px 0">
+<h2>ویرایش جدول لیگ</h2>
+<small>آمار هر تیم را وارد کن و دکمه ذخیره همان ردیف را بزن.</small>
+<div class="table-wrap">
+<table>
+<thead>
+<tr><th>تیم</th><th>بازی</th><th>برد</th><th>مساوی</th><th>باخت</th><th>گل زده</th><th>گل خورده</th><th>تفاضل</th><th>امتیاز</th><th>ذخیره</th></tr>
+</thead>
+<tbody id="teamsList"></tbody>
+</table>
+</div>
+</section>
+
+<section id="fixtureTab" class="card hidden">
+<h2>بازی آینده پرسپولیس</h2>
+<label>نام حریف</label>
+<input id="opponent" placeholder="نام تیم حریف">
+<div class="grid">
+<div><label>تاریخ مسابقه</label><input id="matchDate" placeholder="مثلاً ۱۴۰۵/۰۹/۱۵"></div>
+<div><label>ساعت مسابقه</label><input id="matchTime" placeholder="مثلاً ۱۸:۰۰"></div>
+</div>
+<label>ورزشگاه</label>
+<input id="stadium" placeholder="نام ورزشگاه">
+<button onclick="saveFixture()">ذخیره بازی آینده</button>
+</section>
+</section>
+</div>
+
+<script>
+const SUPABASE_URL = "https://arqvymfoprzpwqiacdxl.supabase.co";
+const SUPABASE_KEY = "sb_publishable_wh5nu5QD9T_3dKXMj2JH7w_JjxoayfQ";
+
+const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+function el(id){return document.getElementById(id)}
+function safe(value){
+  return String(value ?? "").replace(/[&<>"']/g,c=>({
+    "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+  }[c]));
+}
+function notify(message){
+  el("message").textContent=message;
+  el("message").classList.remove("hidden");
+}
+function loginMessage(message){
+  el("loginMessage").textContent=message;
+  el("loginMessage").classList.remove("hidden");
+}
+
+async function login(){
+  const email=el("email").value.trim();
+  const password=el("password").value;
+  if(!email||!password){loginMessage("ایمیل و رمز عبور را وارد کن.");return}
+  el("loginBtn").disabled=true;
+  const {error}=await db.auth.signInWithPassword({email,password});
+  el("loginBtn").disabled=false;
+  if(error){loginMessage("ورود ناموفق بود: "+error.message);return}
+  await checkSession();
+}
+
+async function logout(){
+  await db.auth.signOut();
+  el("dashboard").classList.add("hidden");
+  el("loginBox").classList.remove("hidden");
+}
+
+async function checkSession(){
+  const {data}=await db.auth.getSession();
+  const session=data.session;
+  if(session){
+    el("loginBox").classList.add("hidden");
+    el("dashboard").classList.remove("hidden");
+    await loadAll();
+  }else{
+    el("loginBox").classList.remove("hidden");
+    el("dashboard").classList.add("hidden");
+  }
+}
+
+function showTab(name){
+  ["results","teams","fixture"].forEach(tab=>{
+    el(tab+"Tab").classList.toggle("hidden",tab!==name);
+  });
+}
+
+async function loadAll(){
+  await Promise.all([loadResults(),loadTeams(),loadFixture()]);
+}
+
+async function loadResults(){
+  const {data,error}=await db.from("match_results")
+    .select("*").order("week_number",{ascending:false}).order("id",{ascending:false});
+  if(error){notify("خطا در دریافت نتایج: "+error.message);return}
+  el("resultsList").innerHTML=(data||[]).map(r=>`
+    <tr>
+      <td>${safe(r.week_number)}</td>
+      <td>${safe(r.home_team)}</td>
+      <td>${safe(r.home_score)} - ${safe(r.away_score)}</td>
+      <td>${safe(r.away_team)}</td>
+      <td><button class="danger" onclick="deleteResult(${Number(r.id)})">حذف</button></td>
+    </tr>`).join("");
+}
+
+async function addResult(){
+  const week=Number(el("week").value);
+  const home_team=el("homeTeam").value.trim();
+  const away_team=el("awayTeam").value.trim();
+  const home_score=Number(el("homeScore").value);
+  const away_score=Number(el("awayScore").value);
+  if(!week||!home_team||!away_team||el("homeScore").value===""||el("awayScore").value===""){
+    notify("همه اطلاعات نتیجه را کامل وارد کن.");return;
+  }
+  if(home_score<0||away_score<0){notify("تعداد گل نمی‌تواند منفی باشد.");return}
+  const {error}=await db.from("match_results").insert({
+    week_number:week,home_team,away_team,home_score,away_score
+  });
+  if(error){notify("ثبت نتیجه ناموفق بود: "+error.message);return}
+  ["week","homeTeam","awayTeam","homeScore","awayScore"].forEach(id=>el(id).value="");
+  notify("نتیجه با موفقیت ثبت شد.");
+  await loadResults();
+}
+
+async function deleteResult(id){
+  if(!confirm("این نتیجه حذف شود؟"))return;
+  const {error}=await db.from("match_results").delete().eq("id",id);
+  if(error){notify("حذف ناموفق بود: "+error.message);return}
+  notify("نتیجه حذف شد.");
+  await loadResults();
+}
+
+async function addTeam(){
+  const team_name=el("newTeam").value.trim();
+  if(!team_name){notify("نام تیم را وارد کن.");return}
+  const {error}=await db.from("league_teams").insert({team_name});
+  if(error){notify("افزودن تیم ناموفق بود: "+error.message);return}
+  el("newTeam").value="";
+  notify("تیم اضافه شد.");
+  await loadTeams();
+}
+
+async function loadTeams(){
+  const {data,error}=await db.from("league_teams")
+    .select("*").order("points",{ascending:false})
+    .order("goal_difference",{ascending:false});
+  if(error){notify("خطا در دریافت جدول: "+error.message);return}
+  el("teamsList").innerHTML=(data||[]).map(t=>`
+    <tr>
+      <td>${safe(t.team_name)}</td>
+      <td><input id="p${t.id}" type="number" value="${Number(t.played)||0}"></td>
+      <td><input id="w${t.id}" type="number" value="${Number(t.wins)||0}"></td>
+      <td><input id="d${t.id}" type="number" value="${Number(t.draws)||0}"></td>
+      <td><input id="l${t.id}" type="number" value="${Number(t.losses)||0}"></td>
+      <td><input id="gf${t.id}" type="number" value="${Number(t.goals_for)||0}"></td>
+      <td><input id="ga${t.id}" type="number" value="${Number(t.goals_against)||0}"></td>
+      <td><input id="gd${t.id}" type="number" value="${Number(t.goal_difference)||0}"></td>
+      <td><input id="pt${t.id}" type="number" value="${Number(t.points)||0}"></td>
+      <td><button onclick="saveTeam(${Number(t.id)})">ذخیره</button></td>
+    </tr>`).join("");
+}
+
+async function saveTeam(id){
+  const fields=["p","w","d","l","gf","ga","gd","pt"];
+  const values=fields.map(prefix=>Number(el(prefix+id).value));
+  if(values.some(v=>!Number.isInteger(v)||v<0)){
+    notify("آمار باید عدد صحیح و غیرمنفی باشد.");return;
+  }
+  const [played,wins,draws,losses,goals_for,goals_against,goal_difference,points]=values;
+  const {error}=await db.from("league_teams").update({
+    played,wins,draws,losses,goals_for,goals_against,goal_difference,points
+  }).eq("id",id);
+  if(error){notify("ذخیره جدول ناموفق بود: "+error.message);return}
+  notify("آمار تیم ذخیره شد.");
+  await loadTeams();
+}
+
+async function loadFixture(){
+  const {data,error}=await db.from("next_match")
+    .select("*").order("updated_at",{ascending:false}).limit(1);
+  if(error){notify("خطا در دریافت بازی آینده: "+error.message);return}
+  if(data&&data.length){
+    const m=data[0];
+    el("opponent").value=m.opponent||"";
+    el("matchDate").value=m.match_date||"";
+    el("matchTime").value=m.match_time||"";
+    el("stadium").value=m.stadium||"";
+    el("fixtureTab").dataset.id=m.id;
+  }else{
+    el("fixtureTab").dataset.id="";
+  }
+}
+
+async function saveFixture(){
+  const opponent=el("opponent").value.trim();
+  const match_date=el("matchDate").value.trim();
+  const match_time=el("matchTime").value.trim();
+  const stadium=el("stadium").value.trim();
+  if(!opponent){notify("نام حریف را وارد کن.");return}
+  const id=el("fixtureTab").dataset.id;
+  let result;
+  if(id){
+    result=await db.from("next_match").update({
+      opponent,match_date,match_time,stadium,updated_at:new Date().toISOString()
+    }).eq("id",id);
+  }else{
+    result=await db.from("next_match").insert({
+      opponent,match_date,match_time,stadium
+    });
+  }
+  if(result.error){notify("ذخیره بازی ناموفق بود: "+result.error.message);return}
+  notify("بازی آینده ذخیره شد.");
+  await loadFixture();
+}
+
+db.auth.onAuthStateChange((_event,session)=>{
+  if(!session){
+    el("dashboard").classList.add("hidden");
+    el("loginBox").classList.remove("hidden");
+  }
+});
+
+checkSession();
+</script>
+</body>
+</html>
