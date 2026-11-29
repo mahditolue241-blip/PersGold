@@ -9,6 +9,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -45,6 +46,27 @@ private val Red = Color(0xFFCE1744)
 private val Pink = Color(0xFFFFE8EF)
 private val Dark = Color(0xFF29232A)
 private val Background = Color(0xFFFFFAFC)
+
+private val teams = listOf(
+    "آلومینیوم اراک",
+    "استقلال تهران",
+    "استقلال خوزستان",
+    "پرسپولیس",
+    "پیکان تهران",
+    "تراکتور تبریز",
+    "چادرملو اردکان",
+    "نساجی مازندران",
+    "ملوان بندرانزلی",
+    "خیبر خرم‌آباد",
+    "ذوب‌آهن اصفهان",
+    "سپاهان اصفهان",
+    "شمس‌آذر قزوین",
+    "صنعت نفت آبادان",
+    "فجر سپاسی شیراز",
+    "فولاد خوزستان",
+    "گل‌گهر سیرجان",
+    "مس شهربابک"
+)
 
 @Composable
 fun PersGoldApp() {
@@ -90,7 +112,7 @@ fun PersGoldApp() {
                 PageHeader(
                     title = when (page) {
                         "league" -> "نتایج و جدول لیگ"
-                        "results" -> "نتایج مسابقات"
+                        "results" -> "نتایج آخرین هفته"
                         "table" -> "جدول لیگ برتر"
                         "fixtures" -> "بازی‌های پیش رو"
                         else -> "پرس‌گلد"
@@ -248,7 +270,7 @@ fun LeagueScreen(
 ) {
     HomeCard(
         title = "نتایج مسابقات",
-        subtitle = "نتایج کامل بازی‌های هر هفته لیگ",
+        subtitle = "نتایج کامل آخرین هفته لیگ",
         icon = Icons.Default.SportsScore,
         onClick = onResultsClick
     )
@@ -263,35 +285,28 @@ fun LeagueScreen(
 
 @Composable
 fun ResultsScreen() {
-    InfoCard(
-        title = "نتایج بازی‌های لیگ",
-        message = "نتایج مسابقات هر هفته پس از ثبت توسط مدیر در این صفحه نمایش داده می‌شود."
-    )
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = "نتایج آخرین هفته لیگ",
+            fontSize = 21.sp,
+            fontWeight = FontWeight.Bold,
+            color = Red
+        )
+
+        Spacer(modifier = Modifier.height(18.dp))
+
+        InfoCard(
+            title = "نتایج مسابقات",
+            message = "هنوز نتیجه‌ای ثبت نشده است. پس از ثبت نتایج آخرین هفته توسط مدیر، تمام مسابقات این هفته در این قسمت نمایش داده می‌شوند."
+        )
+    }
 }
 
 @Composable
 fun TableScreen() {
-    val teams = listOf(
-        "آلومینیوم اراک",
-        "استقلال تهران",
-        "استقلال خوزستان",
-        "پرسپولیس",
-        "پیکان تهران",
-        "تراکتور تبریز",
-        "چادرملو اردکان",
-        "نساجی مازندران",
-        "ملوان بندرانزلی",
-        "خیبر خرم‌آباد",
-        "ذوب‌آهن اصفهان",
-        "سپاهان اصفهان",
-        "شمس‌آذر قزوین",
-        "صنعت نفت آبادان",
-        "فجر سپاسی شیراز",
-        "فولاد خوزستان",
-        "گل‌گهر سیرجان",
-        "مس شهربابک"
-    )
-
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -306,33 +321,48 @@ fun TableScreen() {
         Spacer(modifier = Modifier.height(8.dp))
 
         Text(
-            text = "فهرست تیم‌ها",
+            text = "جدول اختصاصی پرس‌گلد",
             fontSize = 13.sp,
             color = Color.Gray
         )
 
-        Spacer(modifier = Modifier.height(18.dp))
+        Spacer(modifier = Modifier.height(16.dp))
+
+        val headers = listOf(
+            "تیم", "بازی", "برد", "مساوی",
+            "باخت", "گل زده", "گل خورده",
+            "تفاضل", "امتیاز"
+        )
 
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
                 .background(Pink, RoundedCornerShape(12.dp))
-                .padding(13.dp),
-            horizontalArrangement = Arrangement.SpaceBetween
+                .padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("رتبه", color = Red, fontWeight = FontWeight.Bold)
-            Text("تیم", color = Red, fontWeight = FontWeight.Bold)
-            Text("امتیاز", color = Red, fontWeight = FontWeight.Bold)
+            headers.forEach { header ->
+                Text(
+                    text = header,
+                    modifier = Modifier.width(
+                        if (header == "تیم") 125.dp else 66.dp
+                    ),
+                    color = Red,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        teams.forEachIndexed { index, team ->
+        teams.forEach { team ->
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 8.dp),
-                shape = RoundedCornerShape(15.dp),
+                    .padding(bottom = 7.dp),
+                shape = RoundedCornerShape(13.dp),
                 colors = CardDefaults.cardColors(
                     containerColor = if (team == "پرسپولیس") Pink
                     else Color.White
@@ -344,39 +374,34 @@ fun TableScreen() {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                        .horizontalScroll(rememberScrollState())
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "${index + 1}",
-                        color = Red,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    Text(
                         text = team,
-                        color = Dark,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.weight(1f).padding(horizontal = 12.dp)
-                    )
-
-                    Text(
-                        text = "۰",
-                        color = Dark,
-                        fontSize = 14.sp,
+                        modifier = Modifier.width(125.dp),
+                        color = if (team == "پرسپولیس") Red else Dark,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
+
+                    repeat(8) {
+                        Text(
+                            text = "—",
+                            modifier = Modifier.width(66.dp),
+                            color = Color.Gray,
+                            fontSize = 13.sp
+                        )
+                    }
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
         Text(
-            text = "امتیازها پس از ثبت نتایج مسابقات محاسبه خواهند شد.",
+            text = "آمار و رتبه‌بندی پس از ثبت نتایج مسابقات محاسبه می‌شود.",
             fontSize = 12.sp,
             color = Color.Gray
         )
@@ -437,6 +462,7 @@ fun FixturesScreen() {
 
                 Spacer(modifier = Modifier.height(20.dp))
                 HorizontalDivider(color = Pink)
+
                 MatchInfoRow("تاریخ", "هنوز ثبت نشده")
                 MatchInfoRow("ساعت", "هنوز ثبت نشده")
                 MatchInfoRow("استادیوم", "هنوز ثبت نشده")
