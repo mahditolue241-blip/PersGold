@@ -57,6 +57,14 @@ private val Background = Color(0xFFFFFAFC)
 fun PersGoldApp() {
     val context = LocalContext.current
 
+    fun openRubika() {
+        val intent = Intent(
+            Intent.ACTION_VIEW,
+            Uri.parse("https://rubika.ir/PersGold")
+        )
+        context.startActivity(intent)
+    }
+
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = Background
@@ -113,7 +121,7 @@ fun PersGoldApp() {
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = "به پرزگلد خوش آمدید ❤️",
+                        text = "به پرس‌گلد خوش آمدید ❤️",
                         fontSize = 21.sp,
                         fontWeight = FontWeight.Bold,
                         color = Red
@@ -135,9 +143,7 @@ fun PersGoldApp() {
                 title = "اخبار باشگاه",
                 subtitle = "آخرین خبرها و حواشی پرسپولیس",
                 icon = Icons.Default.Newspaper,
-                onClick = {
-                    // بخش اخبار در مرحله بعد اضافه می‌شود
-                }
+                onClick = { openRubika() }
             )
 
             HomeCard(
@@ -159,16 +165,10 @@ fun PersGoldApp() {
             )
 
             HomeCard(
-                title = "کانال رسمی پرزگلد",
+                title = "کانال رسمی پرس‌گلد",
                 subtitle = "عضویت در کانال روبیکا",
                 icon = Icons.Default.Campaign,
-                onClick = {
-                    val intent = Intent(
-                        Intent.ACTION_VIEW,
-                        Uri.parse("https://rubika.ir/PersGold")
-                    )
-                    context.startActivity(intent)
-                }
+                onClick = { openRubika() }
             )
 
             Spacer(modifier = Modifier.weight(1f))
