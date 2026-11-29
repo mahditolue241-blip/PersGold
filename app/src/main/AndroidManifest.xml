@@ -7,7 +7,6 @@
     <application
         android:label="PersGold"
         android:icon="@drawable/persgold_logo"
-        android:roundIcon="@drawable/persgold_logo"
         android:allowBackup="true"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
