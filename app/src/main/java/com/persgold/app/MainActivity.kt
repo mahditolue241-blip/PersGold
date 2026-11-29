@@ -1,3 +1,4 @@
+
 package com.persgold.app
 
 import android.content.Intent
@@ -10,23 +11,33 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
+import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Newspaper
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.platform.LocalLayoutDirection
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
         setContent {
             CompositionLocalProvider(
                 LocalLayoutDirection provides LayoutDirection.Rtl
@@ -66,7 +77,9 @@ fun PersGoldApp() {
                     tint = Red,
                     modifier = Modifier.size(38.dp)
                 )
+
                 Spacer(modifier = Modifier.width(8.dp))
+
                 Text(
                     text = "PersGold",
                     fontSize = 30.sp,
@@ -105,7 +118,9 @@ fun PersGoldApp() {
                         fontWeight = FontWeight.Bold,
                         color = Red
                     )
+
                     Spacer(modifier = Modifier.height(8.dp))
+
                     Text(
                         text = "همراه همیشگی هواداران سرخ‌پوش",
                         fontSize = 14.sp,
@@ -173,14 +188,14 @@ fun PersGoldApp() {
 fun HomeCard(
     title: String,
     subtitle: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     onClick: () -> Unit
 ) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .padding(bottom = 12.dp)
-            .clickable { onClick() },
+            .clickable(onClick = onClick),
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(
             containerColor = Color.White
@@ -198,7 +213,10 @@ fun HomeCard(
             Box(
                 modifier = Modifier
                     .size(48.dp)
-                    .background(Pink, RoundedCornerShape(14.dp)),
+                    .background(
+                        Pink,
+                        RoundedCornerShape(14.dp)
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -211,14 +229,18 @@ fun HomeCard(
 
             Spacer(modifier = Modifier.width(14.dp))
 
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier.weight(1f)
+            ) {
                 Text(
                     text = title,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
                     color = Dark
                 )
+
                 Spacer(modifier = Modifier.height(4.dp))
+
                 Text(
                     text = subtitle,
                     fontSize = 12.sp,
