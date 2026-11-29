@@ -5,15 +5,16 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -21,13 +22,156 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalLayoutDirection
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import java.net.HttpURLConnection
+import java.net.URL
+
+private const val SUPABASE_URL =
+    "https://arqvymfoprzpwqiacdxl.supabase.co"
+
+private const val SUPABASE_KEY =
+    "sb_publishable_wh5nu5QD9T_3dKXMj2JH7w_JjxoayfQ"
+
+private val Red = Color(0xFFC60048)
+private val Pink = Color(0xFFFFE8F0)
+private val Dark = Color(0xFF30242A)
+private val Muted = Color(0xFF887780)
+private val White = Color.White
+
+data class MatchResult(
+    val id: String,
+    val week: Int,
+    val home: String,
+    val away: String,
+    val homeScore: Int,
+    val awayScore: Int
+)
+
+data class LeagueTeam(
+    val id: String,
+    val name: String,
+    val played: Int,
+    val wins: Int,
+    val draws: Int,
+    val losses: Int,
+    val goalsFor: Int,
+    val goalsAgainst: Int,
+    val goalDifference: Int,
+    val points: Int
+)
+
+data class NextMatch(
+    val opponent: String,
+    val date: String,
+    val time: String,
+    val stadium: String
+)
+
+private suspend fun fetchTable(table: String, query: String = ""): JSONArray =
+    withContext(Dispatchers.IO) {
+        val url = URL("$SUPABASE_URL/rest/v1/$table?select=*${query}")
+        val connection = url.openConnection() as HttpURLConnection
+        try {
+            connection.requestMethod = "GET"
+            connection.setRequestProperty("apikey", SUPABASE_KEY)
+            connection.setRequestProperty(
+                "Authorization", "Bearer $SUPABASE_KEY"
+            )
+            connection.setRequestProperty("Accept", "application/json")
+            connection.connectTimeout = 15000
+            connection.readTimeout = 15000
+
+            val code = connection.responseCode
+            val stream = if (code in 200..299) {
+                connection.inputStream
+            } else {
+                connection.errorStream
+            }
+            val response = stream.bufferedReader().use { it.readText() }
+
+            if (code !in 200..299) {
+                throw Exception("خطای سرور: $code")
+            }
+            JSONArray(response)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+private fun JSONArray.stringValue(index: Int, key: String): String {
+    val obj = getJSONObject(index)
+    return if (obj.isNull(key)) "" else obj.optString(key, "")
+}
+
+private fun JSONArray.intValue(index: Int, key: String): Int =
+    getJSONObject(index).optInt(key, 0)
+
+private suspend fun loadResults(): List<MatchResult> {
+    val data = fetchTable(
+        "match_results",
+        "&order=week_number.desc,id.desc"
+    )
+    if (data.length() == 0) return emptyList()
+
+    val latestWeek = data.intValue(0, "week_number")
+    return (0 until data.length())
+        .map { i ->
+            MatchResult(
+                id = data.stringValue(i, "id"),
+                week = data.intValue(i, "week_number"),
+                home = data.stringValue(i, "home_team"),
+                away = data.stringValue(i, "away_team"),
+                homeScore = data.intValue(i, "home_score"),
+                awayScore = data.intValue(i, "away_score")
+            )
+        }
+        .filter { it.week == latestWeek }
+}
+
+private suspend fun loadTeams(): List<LeagueTeam> {
+    val data = fetchTable(
+        "league_teams",
+        "&order=points.desc,goal_difference.desc"
+    )
+    return (0 until data.length()).map { i ->
+        LeagueTeam(
+            id = data.stringValue(i, "id"),
+            name = data.stringValue(i, "team_name"),
+            played = data.intValue(i, "played"),
+            wins = data.intValue(i, "wins"),
+            draws = data.intValue(i, "draws"),
+            losses = data.intValue(i, "losses"),
+            goalsFor = data.intValue(i, "goals_for"),
+            goalsAgainst = data.intValue(i, "goals_against"),
+            goalDifference = data.intValue(i, "goal_difference"),
+            points = data.intValue(i, "points")
+        )
+    }
+}
+
+private suspend fun loadNextMatch(): NextMatch? {
+    val data = fetchTable(
+        "next_match",
+        "&order=updated_at.desc&limit=1"
+    )
+    if (data.length() == 0) return null
+
+    return NextMatch(
+        opponent = data.stringValue(0, "opponent"),
+        date = data.stringValue(0, "match_date"),
+        time = data.stringValue(0, "match_time"),
+        stadium = data.stringValue(0, "stadium")
+    )
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -42,488 +186,137 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private val Red = Color(0xFFCE1744)
-private val Pink = Color(0xFFFFE8EF)
-private val Dark = Color(0xFF29232A)
-private val Background = Color(0xFFFFFAFC)
-
-private val teams = listOf(
-    "آلومینیوم اراک",
-    "استقلال تهران",
-    "استقلال خوزستان",
-    "پرسپولیس",
-    "پیکان تهران",
-    "تراکتور تبریز",
-    "چادرملو اردکان",
-    "نساجی مازندران",
-    "ملوان بندرانزلی",
-    "خیبر خرم‌آباد",
-    "ذوب‌آهن اصفهان",
-    "سپاهان اصفهان",
-    "شمس‌آذر قزوین",
-    "صنعت نفت آبادان",
-    "فجر سپاسی شیراز",
-    "فولاد خوزستان",
-    "گل‌گهر سیرجان",
-    "مس شهربابک"
-)
-
 @Composable
 fun PersGoldApp() {
-    val context = LocalContext.current
     var page by remember { mutableStateOf("home") }
+    val context = LocalContext.current
 
-    BackHandler(enabled = page != "home") {
+    BackHandler(page != "home") {
         page = when (page) {
-            "league" -> "home"
             "results", "table" -> "league"
             else -> "home"
         }
     }
 
-    fun openRubika() {
-        val intent = Intent(
-            Intent.ACTION_VIEW,
-            Uri.parse("https://rubika.ir/PersGold")
+    MaterialTheme(
+        colorScheme = lightColorScheme(
+            primary = Red,
+            background = Color(0xFFFFF8FA),
+            surface = White
         )
-        context.startActivity(intent)
-    }
-
-    Surface(
-        modifier = Modifier.fillMaxSize(),
-        color = Background
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(top = 30.dp, bottom = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = Color(0xFFFFF8FA)
         ) {
-            if (page == "home") {
-                HomeScreen(
-                    onNewsClick = { openRubika() },
-                    onLeagueClick = { page = "league" },
-                    onFixturesClick = { page = "fixtures" },
-                    onChannelClick = { openRubika() }
-                )
-            } else {
-                PageHeader(
-                    title = when (page) {
-                        "league" -> "نتایج و جدول لیگ"
-                        "results" -> "نتایج آخرین هفته"
-                        "table" -> "جدول لیگ برتر"
-                        "fixtures" -> "بازی‌های پیش رو"
-                        else -> "پرس‌گلد"
+            when (page) {
+                "home" -> HomeScreen(
+                    onNews = {
+                        context.startActivity(
+                            Intent(
+                                Intent.ACTION_VIEW,
+                                Uri.parse("https://rubika.ir/PersGold")
+                            )
+                        )
                     },
-                    onBack = {
-                        page = when (page) {
-                            "results", "table" -> "league"
-                            else -> "home"
-                        }
+                    onLeague = { page = "league" },
+                    onFixtures = { page = "fixtures" },
+                    onChannel = {
+                        context.startActivity(
+                            Intent(
+                                Intent.ACTION_VIEW,
+                                Uri.parse("https://rubika.ir/PersGold")
+                            )
+                        )
                     }
                 )
 
-                Spacer(modifier = Modifier.height(24.dp))
+                "league" -> LeagueScreen(
+                    onBack = { page = "home" },
+                    onResults = { page = "results" },
+                    onTable = { page = "table" }
+                )
 
-                when (page) {
-                    "league" -> LeagueScreen(
-                        onResultsClick = { page = "results" },
-                        onTableClick = { page = "table" }
-                    )
-                    "results" -> ResultsScreen()
-                    "table" -> TableScreen()
-                    "fixtures" -> FixturesScreen()
-                }
+                "results" -> ResultsScreen(
+                    onBack = { page = "league" }
+                )
+
+                "table" -> TableScreen(
+                    onBack = { page = "league" }
+                )
+
+                "fixtures" -> FixturesScreen(
+                    onBack = { page = "home" }
+                )
             }
-
-            Spacer(modifier = Modifier.height(28.dp))
-
-            Text(
-                text = "با عشق به پرسپولیس ❤️",
-                color = Red,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold
-            )
         }
     }
 }
 
 @Composable
 fun HomeScreen(
-    onNewsClick: () -> Unit,
-    onLeagueClick: () -> Unit,
-    onFixturesClick: () -> Unit,
-    onChannelClick: () -> Unit
+    onNews: () -> Unit,
+    onLeague: () -> Unit,
+    onFixtures: () -> Unit,
+    onChannel: () -> Unit
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(
-            imageVector = Icons.Default.EmojiEvents,
-            contentDescription = null,
-            tint = Red,
-            modifier = Modifier.size(38.dp)
-        )
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(
-            text = "PersGold",
-            fontSize = 30.sp,
-            fontWeight = FontWeight.Black,
-            color = Red
-        )
-    }
-
-    Spacer(modifier = Modifier.height(8.dp))
-
-    Text(
-        text = "رسانه خبری هواداران پرسپولیس",
-        fontSize = 15.sp,
-        color = Dark,
-        fontWeight = FontWeight.Bold
-    )
-
-    Spacer(modifier = Modifier.height(26.dp))
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = Pink)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(22.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(
-                text = "به پرس‌گلد خوش آمدید ❤️",
-                fontSize = 21.sp,
-                fontWeight = FontWeight.Bold,
-                color = Red
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = "همراه همیشگی هواداران سرخ‌پوش",
-                fontSize = 14.sp,
-                color = Dark
-            )
-        }
-    }
-
-    Spacer(modifier = Modifier.height(22.dp))
-
-    HomeCard(
-        title = "اخبار باشگاه",
-        subtitle = "آخرین خبرها و حواشی پرسپولیس",
-        icon = Icons.Default.Newspaper,
-        onClick = onNewsClick
-    )
-
-    HomeCard(
-        title = "نتایج و جدول لیگ",
-        subtitle = "نتایج مسابقات و جایگاه تیم‌ها",
-        icon = Icons.Default.EmojiEvents,
-        onClick = onLeagueClick
-    )
-
-    HomeCard(
-        title = "بازی‌های پیش رو",
-        subtitle = "برنامه مسابقات پرسپولیس",
-        icon = Icons.Default.CalendarMonth,
-        onClick = onFixturesClick
-    )
-
-    HomeCard(
-        title = "کانال رسمی پرس‌گلد",
-        subtitle = "عضویت در کانال روبیکا",
-        icon = Icons.Default.Campaign,
-        onClick = onChannelClick
-    )
-}
-
-@Composable
-fun PageHeader(title: String, onBack: () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        IconButton(onClick = onBack) {
-            Icon(
-                imageVector = Icons.Default.ArrowBack,
-                contentDescription = "بازگشت",
-                tint = Red
-            )
-        }
-        Text(
-            text = title,
-            fontSize = 21.sp,
-            fontWeight = FontWeight.Bold,
-            color = Red
-        )
-    }
-}
-
-@Composable
-fun LeagueScreen(
-    onResultsClick: () -> Unit,
-    onTableClick: () -> Unit
-) {
-    HomeCard(
-        title = "نتایج مسابقات",
-        subtitle = "نتایج کامل آخرین هفته لیگ",
-        icon = Icons.Default.SportsScore,
-        onClick = onResultsClick
-    )
-
-    HomeCard(
-        title = "جدول لیگ برتر",
-        subtitle = "جدول رده‌بندی ۱۸ تیم لیگ",
-        icon = Icons.Default.EmojiEvents,
-        onClick = onTableClick
-    )
-}
-
-@Composable
-fun ResultsScreen() {
     Column(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(
-            text = "نتایج آخرین هفته لیگ",
-            fontSize = 21.sp,
-            fontWeight = FontWeight.Bold,
-            color = Red
-        )
-
-        Spacer(modifier = Modifier.height(18.dp))
-
-        InfoCard(
-            title = "نتایج مسابقات",
-            message = "هنوز نتیجه‌ای ثبت نشده است. پس از ثبت نتایج آخرین هفته توسط مدیر، تمام مسابقات این هفته در این قسمت نمایش داده می‌شوند."
-        )
-    }
-}
-
-@Composable
-fun TableScreen() {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(
-            text = "جدول لیگ برتر ایران",
-            fontSize = 21.sp,
-            fontWeight = FontWeight.Bold,
-            color = Red
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        Text(
-            text = "جدول اختصاصی پرس‌گلد",
-            fontSize = 13.sp,
-            color = Color.Gray
-        )
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        val headers = listOf(
-            "تیم", "بازی", "برد", "مساوی",
-            "باخت", "گل زده", "گل خورده",
-            "تفاضل", "امتیاز"
-        )
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .background(Pink, RoundedCornerShape(12.dp))
-                .padding(10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            headers.forEach { header ->
-                Text(
-                    text = header,
-                    modifier = Modifier.width(
-                        if (header == "تیم") 125.dp else 66.dp
-                    ),
-                    color = Red,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        teams.forEach { team ->
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 7.dp),
-                shape = RoundedCornerShape(13.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = if (team == "پرسپولیس") Pink
-                    else Color.White
-                ),
-                elevation = CardDefaults.cardElevation(
-                    defaultElevation = 2.dp
-                )
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = team,
-                        modifier = Modifier.width(125.dp),
-                        color = if (team == "پرسپولیس") Red else Dark,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    repeat(8) {
-                        Text(
-                            text = "—",
-                            modifier = Modifier.width(66.dp),
-                            color = Color.Gray,
-                            fontSize = 13.sp
-                        )
-                    }
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        Text(
-            text = "آمار و رتبه‌بندی پس از ثبت نتایج مسابقات محاسبه می‌شود.",
-            fontSize = 12.sp,
-            color = Color.Gray
-        )
-    }
-}
-
-@Composable
-fun FixturesScreen() {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(
-            text = "بازی بعدی پرسپولیس",
-            fontSize = 21.sp,
-            fontWeight = FontWeight.Bold,
-            color = Red
-        )
-
-        Spacer(modifier = Modifier.height(18.dp))
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(22.dp),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "پرسپولیس",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Red
-                    )
-                    Text(
-                        text = "VS",
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Black,
-                        color = Dark
-                    )
-                    Text(
-                        text = "حریف",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Dark
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(20.dp))
-                HorizontalDivider(color = Pink)
-
-                MatchInfoRow("تاریخ", "هنوز ثبت نشده")
-                MatchInfoRow("ساعت", "هنوز ثبت نشده")
-                MatchInfoRow("استادیوم", "هنوز ثبت نشده")
-            }
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        Text(
-            text = "اطلاعات مسابقه از پنل مدیریت به‌روزرسانی خواهد شد.",
-            fontSize = 12.sp,
-            color = Color.Gray
-        )
-    }
-}
-
-@Composable
-fun MatchInfoRow(label: String, value: String) {
-    Row(
         modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 12.dp),
-        horizontalArrangement = Arrangement.SpaceBetween
+            .fillMaxSize()
+            .background(Color(0xFFFFF8FA))
+            .padding(horizontal = 20.dp)
+            .verticalScroll(rememberScrollState()),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(text = label, color = Color.Gray, fontSize = 14.sp)
+        Spacer(Modifier.height(35.dp))
+        Text("PersGold", fontSize = 34.sp, color = Red, fontWeight = FontWeight.Black)
         Text(
-            text = value,
+            "رسانه خبری هواداران پرسپولیس",
+            fontSize = 15.sp,
             color = Dark,
-            fontSize = 14.sp,
             fontWeight = FontWeight.Bold
         )
-    }
-}
+        Spacer(Modifier.height(22.dp))
+        Text(
+            "به پرس‌گلد خوش آمدید ❤️",
+            fontSize = 18.sp,
+            color = Red,
+            fontWeight = FontWeight.Bold
+        )
+        Text(
+            "همراه همیشگی هواداران سرخ",
+            fontSize = 13.sp,
+            color = Muted
+        )
+        Spacer(Modifier.height(25.dp))
 
-@Composable
-fun InfoCard(title: String, message: String) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = Pink)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(22.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(
-                text = title,
-                fontSize = 19.sp,
-                fontWeight = FontWeight.Bold,
-                color = Red
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                text = message,
-                fontSize = 14.sp,
-                color = Dark,
-                lineHeight = 24.sp
-            )
-        }
+        HomeCard(
+            "اخبار باشگاه",
+            "جدیدترین اخبار پرسپولیس",
+            Icons.Default.Newspaper,
+            onNews
+        )
+        HomeCard(
+            "نتایج و جدول لیگ",
+            "نتایج مسابقات و جایگاه تیم‌ها",
+            Icons.Default.EmojiEvents,
+            onLeague
+        )
+        HomeCard(
+            "بازی‌های پیش رو",
+            "زمان و جزئیات مسابقه بعدی",
+            Icons.Default.CalendarMonth,
+            onFixtures
+        )
+        HomeCard(
+            "کانال پرس‌گلد در روبیکا",
+            "همراه ما در رسانه روبیکا",
+            Icons.Default.Send,
+            onChannel
+        )
+        Spacer(Modifier.height(25.dp))
+        Text("❤️ پرسپولیس، عشق بی‌پایان", color = Red, fontSize = 13.sp)
+        Spacer(Modifier.height(20.dp))
     }
 }
 
@@ -531,60 +324,346 @@ fun InfoCard(title: String, message: String) {
 fun HomeCard(
     title: String,
     subtitle: String,
-    icon: ImageVector,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
     onClick: () -> Unit
 ) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(bottom = 12.dp)
+            .padding(vertical = 7.dp)
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+        shape = RoundedCornerShape(19.dp),
+        colors = CardDefaults.cardColors(containerColor = White),
+        elevation = CardDefaults.cardElevation(3.dp)
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
+            modifier = Modifier.padding(18.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .background(Pink, RoundedCornerShape(14.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = Red,
-                    modifier = Modifier.size(27.dp)
-                )
+            Icon(icon, null, tint = Red, modifier = Modifier.size(34.dp))
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, color = Dark, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Spacer(Modifier.height(5.dp))
+                Text(subtitle, color = Muted, fontSize = 12.sp)
             }
+            Icon(Icons.Default.ChevronLeft, null, tint = Red)
+        }
+    }
+}
 
-            Spacer(modifier = Modifier.width(14.dp))
+@Composable
+fun PageHeader(title: String, onBack: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(White)
+            .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            Icons.Default.ArrowForward,
+            contentDescription = "بازگشت",
+            tint = Red,
+            modifier = Modifier.clickable { onBack() }.size(27.dp)
+        )
+        Spacer(Modifier.width(12.dp))
+        Text(title, color = Red, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+    }
+}
 
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Dark
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = subtitle,
-                    fontSize = 12.sp,
-                    color = Color.Gray
-                )
-            }
-
-            Icon(
-                imageVector = Icons.Default.ChevronLeft,
-                contentDescription = null,
-                tint = Red
+@Composable
+fun LeagueScreen(
+    onBack: () -> Unit,
+    onResults: () -> Unit,
+    onTable: () -> Unit
+) {
+    Column(Modifier.fillMaxSize()) {
+        PageHeader("نتایج و جدول لیگ", onBack)
+        Column(Modifier.padding(18.dp)) {
+            HomeCard(
+                "نتایج مسابقات",
+                "نتایج آخرین هفته لیگ برتر",
+                Icons.Default.SportsSoccer,
+                onResults
             )
+            HomeCard(
+                "جدول لیگ برتر",
+                "مشاهده جایگاه تیم‌ها",
+                Icons.Default.Leaderboard,
+                onTable
+            )
+        }
+    }
+}
+
+@Composable
+fun ResultsScreen(onBack: () -> Unit) {
+    var results by remember { mutableStateOf<List<MatchResult>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf("") }
+
+    suspend fun refresh() {
+        loading = true
+        error = ""
+        try {
+            results = loadResults()
+        } catch (e: Exception) {
+            error = e.message ?: "خطا در دریافت اطلاعات"
+        }
+        loading = false
+    }
+
+    LaunchedEffect(Unit) { refresh() }
+
+    Column(Modifier.fillMaxSize()) {
+        PageHeader("نتایج آخرین هفته", onBack)
+        when {
+            loading -> LoadingMessage()
+            error.isNotEmpty() -> ErrorMessage(error) { 
+                kotlinx.coroutines.MainScope().launch { refresh() }
+            }
+            results.isEmpty() -> EmptyMessage("هنوز نتیجه‌ای ثبت نشده است.")
+            else -> LazyColumn(
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                item {
+                    Text(
+                        "نتایج هفته ${results.first().week}",
+                        color = Red,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 17.sp
+                    )
+                }
+                items(results) { match ->
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = White),
+                        shape = RoundedCornerShape(15.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(15.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                match.home,
+                                Modifier.weight(1f),
+                                textAlign = TextAlign.Center,
+                                fontSize = 13.sp
+                            )
+                            Text(
+                                "${match.homeScore} - ${match.awayScore}",
+                                color = Red,
+                                fontWeight = FontWeight.Black,
+                                fontSize = 19.sp
+                            )
+                            Text(
+                                match.away,
+                                Modifier.weight(1f),
+                                textAlign = TextAlign.Center,
+                                fontSize = 13.sp
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun TableScreen(onBack: () -> Unit) {
+    var teams by remember { mutableStateOf<List<LeagueTeam>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf("") }
+
+    LaunchedEffect(Unit) {
+        try {
+            teams = loadTeams()
+        } catch (e: Exception) {
+            error = e.message ?: "خطا در دریافت جدول"
+        }
+        loading = false
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        PageHeader("جدول لیگ برتر", onBack)
+        when {
+            loading -> LoadingMessage()
+            error.isNotEmpty() -> Text(
+                error,
+                color = Red,
+                modifier = Modifier.padding(18.dp)
+            )
+            teams.isEmpty() -> EmptyMessage("هنوز تیمی در جدول ثبت نشده است.")
+            else -> {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(8.dp)
+                ) {
+                    Column {
+                        Row(
+                            Modifier.background(Pink).padding(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            TableCell("رتبه", 48)
+                            TableCell("تیم", 140)
+                            TableCell("بازی", 48)
+                            TableCell("برد", 48)
+                            TableCell("مساوی", 55)
+                            TableCell("باخت", 48)
+                            TableCell("گل زده", 55)
+                            TableCell("گل خورده", 65)
+                            TableCell("تفاضل", 55)
+                            TableCell("امتیاز", 55)
+                        }
+                        teams.forEachIndexed { index, team ->
+                            Row(
+                                Modifier
+                                    .background(if (index % 2 == 0) White else Color(0xFFFFF4F7))
+                                    .padding(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                TableCell("${index + 1}", 48)
+                                TableCell(team.name, 140)
+                                TableCell("${team.played}", 48)
+                                TableCell("${team.wins}", 48)
+                                TableCell("${team.draws}", 55)
+                                TableCell("${team.losses}", 48)
+                                TableCell("${team.goalsFor}", 55)
+                                TableCell("${team.goalsAgainst}", 65)
+                                TableCell("${team.goalDifference}", 55)
+                                TableCell("${team.points}", 55, Red)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun TableCell(
+    value: String,
+    width: Int,
+    color: Color = Dark
+) {
+    Text(
+        value,
+        modifier = Modifier.width(width.dp),
+        color = color,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Medium,
+        textAlign = TextAlign.Center
+    )
+}
+
+@Composable
+fun FixturesScreen(onBack: () -> Unit) {
+    var match by remember { mutableStateOf<NextMatch?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf("") }
+
+    LaunchedEffect(Unit) {
+        try {
+            match = loadNextMatch()
+        } catch (e: Exception) {
+            error = e.message ?: "خطا در دریافت بازی"
+        }
+        loading = false
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        PageHeader("بازی پیش رو", onBack)
+        when {
+            loading -> LoadingMessage()
+            error.isNotEmpty() -> Text(
+                error,
+                color = Red,
+                modifier = Modifier.padding(18.dp)
+            )
+            match == null -> EmptyMessage("هنوز بازی آینده‌ای ثبت نشده است.")
+            else -> {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(18.dp),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = White),
+                    elevation = CardDefaults.cardElevation(3.dp)
+                ) {
+                    Column(
+                        Modifier.padding(22.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text("مسابقه بعدی پرسپولیس", color = Red, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(20.dp))
+                        Text(
+                            "پرسپولیس",
+                            fontSize = 23.sp,
+                            color = Red,
+                            fontWeight = FontWeight.Black
+                        )
+                        Text("در برابر", color = Muted)
+                        Text(
+                            match!!.opponent,
+                            fontSize = 21.sp,
+                            color = Dark,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(Modifier.height(22.dp))
+                        FixtureInfo("تاریخ", match!!.date)
+                        FixtureInfo("ساعت", match!!.time)
+                        FixtureInfo("ورزشگاه", match!!.stadium)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun FixtureInfo(label: String, value: String) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 7.dp),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(label, color = Muted)
+        Text(value.ifBlank { "اعلام نشده" }, color = Dark, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+fun LoadingMessage() {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        CircularProgressIndicator(color = Red)
+    }
+}
+
+@Composable
+fun EmptyMessage(message: String) {
+    Box(
+        Modifier.fillMaxSize().padding(20.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(message, color = Muted, textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+fun ErrorMessage(message: String, retry: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().padding(20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text(message, color = Red, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(12.dp))
+        Button(onClick = retry, colors = ButtonDefaults.buttonColors(containerColor = Red)) {
+            Text("تلاش دوباره")
         }
     }
 }
