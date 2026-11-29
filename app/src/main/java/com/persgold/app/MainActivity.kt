@@ -31,7 +31,6 @@ import androidx.compose.ui.unit.sp
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
         setContent {
             CompositionLocalProvider(
                 LocalLayoutDirection provides LayoutDirection.Rtl
@@ -56,7 +55,6 @@ fun PersGoldApp() {
         page = when (page) {
             "league" -> "home"
             "results", "table" -> "league"
-            "fixtures" -> "home"
             else -> "home"
         }
     }
@@ -112,11 +110,8 @@ fun PersGoldApp() {
                         onResultsClick = { page = "results" },
                         onTableClick = { page = "table" }
                     )
-
                     "results" -> ResultsScreen()
-
                     "table" -> TableScreen()
-
                     "fixtures" -> FixturesScreen()
                 }
             }
@@ -225,10 +220,7 @@ fun HomeScreen(
 }
 
 @Composable
-fun PageHeader(
-    title: String,
-    onBack: () -> Unit
-) {
+fun PageHeader(title: String, onBack: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
@@ -240,7 +232,6 @@ fun PageHeader(
                 tint = Red
             )
         }
-
         Text(
             text = title,
             fontSize = 21.sp,
@@ -280,10 +271,116 @@ fun ResultsScreen() {
 
 @Composable
 fun TableScreen() {
-    InfoCard(
-        title = "جدول اختصاصی پرس‌گلد",
-        message = "جدول ۱۸ تیم لیگ برتر با محاسبه خودکار امتیاز، تفاضل گل و قوانین رسمی رتبه‌بندی پس از اتصال پنل مدیریت نمایش داده می‌شود."
+    val teams = listOf(
+        "آلومینیوم اراک",
+        "استقلال تهران",
+        "استقلال خوزستان",
+        "پرسپولیس",
+        "پیکان تهران",
+        "تراکتور تبریز",
+        "چادرملو اردکان",
+        "نساجی مازندران",
+        "ملوان بندرانزلی",
+        "خیبر خرم‌آباد",
+        "ذوب‌آهن اصفهان",
+        "سپاهان اصفهان",
+        "شمس‌آذر قزوین",
+        "صنعت نفت آبادان",
+        "فجر سپاسی شیراز",
+        "فولاد خوزستان",
+        "گل‌گهر سیرجان",
+        "مس شهربابک"
     )
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = "جدول لیگ برتر ایران",
+            fontSize = 21.sp,
+            fontWeight = FontWeight.Bold,
+            color = Red
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Text(
+            text = "فهرست تیم‌ها",
+            fontSize = 13.sp,
+            color = Color.Gray
+        )
+
+        Spacer(modifier = Modifier.height(18.dp))
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Pink, RoundedCornerShape(12.dp))
+                .padding(13.dp),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text("رتبه", color = Red, fontWeight = FontWeight.Bold)
+            Text("تیم", color = Red, fontWeight = FontWeight.Bold)
+            Text("امتیاز", color = Red, fontWeight = FontWeight.Bold)
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        teams.forEachIndexed { index, team ->
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
+                shape = RoundedCornerShape(15.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = if (team == "پرسپولیس") Pink
+                    else Color.White
+                ),
+                elevation = CardDefaults.cardElevation(
+                    defaultElevation = 2.dp
+                )
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "${index + 1}",
+                        color = Red,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    Text(
+                        text = team,
+                        color = Dark,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f).padding(horizontal = 12.dp)
+                    )
+
+                    Text(
+                        text = "۰",
+                        color = Dark,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Text(
+            text = "امتیازها پس از ثبت نتایج مسابقات محاسبه خواهند شد.",
+            fontSize = 12.sp,
+            color = Color.Gray
+        )
+    }
 }
 
 @Composable
@@ -339,7 +436,7 @@ fun FixturesScreen() {
                 }
 
                 Spacer(modifier = Modifier.height(20.dp))
-                Divider(color = Pink)
+                HorizontalDivider(color = Pink)
                 MatchInfoRow("تاریخ", "هنوز ثبت نشده")
                 MatchInfoRow("ساعت", "هنوز ثبت نشده")
                 MatchInfoRow("استادیوم", "هنوز ثبت نشده")
