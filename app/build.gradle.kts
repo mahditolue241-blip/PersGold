@@ -1,3 +1,7 @@
+
+import java.io.File
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -14,6 +18,27 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0"
+    }
+
+    signingConfigs {
+        create("release") {
+            val encodedKey = System.getenv("KEYSTORE_BASE64")
+            if (!encodedKey.isNullOrBlank()) {
+                val keyFile = File(rootProject.projectDir, "persgold-release.jks")
+                keyFile.writeBytes(Base64.getDecoder().decode(encodedKey))
+                storeFile = keyFile
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = "persgold"
+                keyPassword = System.getenv("KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = false
+        }
     }
 
     buildFeatures {
@@ -37,5 +62,6 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
+
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
