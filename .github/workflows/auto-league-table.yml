@@ -37,6 +37,7 @@ jobs:
               raise RuntimeError("Supabase secrets are missing")
 
           url = "https://footballi.net/competition/14/لیگ-برتر-خلیج-فارس/standing"
+
           response = requests.get(
               url,
               headers={"User-Agent": "Mozilla/5.0"},
@@ -58,15 +59,17 @@ jobs:
                       continue
 
                   first = re.sub(r"\s+", " ", cells[0]).strip()
-                  m = re.match(r"^(\d+)\s+(.+)$", first)
+                  match = re.match(r"^(\d+)\s+(.+)$", first)
 
-                  if not m:
+                  if not match:
                       continue
 
-                  position = int(m.group(1))
-                  name = m.group(2).strip()
+                  position = int(match.group(1))
+                  name = match.group(2).strip()
 
-                  played, wins, draws, losses, gd = map(int, cells[1:6])
+                  played, wins, draws, losses, gd = map(
+                      int, cells[1:6]
+                  )
 
                   goals = re.fullmatch(
                       r"\s*(\d+)\s*[-–]\s*(\d+)\s*",
@@ -128,10 +131,24 @@ jobs:
               for row in existing
           }
 
+          # تطبیق نام کامل تیم‌ها در فوتبالی با نام دیتابیس
+          aliases = {
+              normalize("فولاد خوزستان"): normalize("فولاد"),
+              normalize("گل گهر سیرجان"): normalize("گلگهر"),
+              normalize("چادرملو اردکان"): normalize("چادرملو"),
+              normalize("خیبر خرم آباد"): normalize("خیبر"),
+              normalize("صنعت نفت آبادان"): normalize("صنعت نفت"),
+              normalize("شمس آذر قزوین"): normalize("شمس آذر"),
+          }
+
+          def stored_name(source_name):
+              key_name = normalize(source_name)
+              return aliases.get(key_name, key_name)
+
           missing = [
               t["team_name"]
               for t in teams
-              if normalize(t["team_name"]) not in by_name
+              if stored_name(t["team_name"]) not in by_name
           ]
 
           if len(existing) != 18 or missing:
@@ -140,8 +157,14 @@ jobs:
                   + repr(missing)
               )
 
+          # به‌روزرسانی آمار و رتبه هر ۱۸ تیم
           for team in teams:
-              row = by_name[normalize(team["team_name"])]
+              row = by_name[stored_name(team["team_name"])]
+
+              update_data = {
+                  k: v for k, v in team.items()
+                  if k != "team_name"
+              }
 
               update = requests.patch(
                   base + "/rest/v1/league_teams?id=eq." + str(row["id"]),
@@ -149,12 +172,14 @@ jobs:
                       **headers,
                       "Prefer": "return=minimal"
                   },
-                  json=team,
+                  json=update_data,
                   timeout=30
               )
+
               update.raise_for_status()
 
           print("SUCCESS: 18 teams updated from Footballi.")
+
           for team in teams:
               print(
                   team["position"],
