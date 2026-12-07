@@ -1,0 +1,59 @@
+
+name: Test Footballi Table
+
+on:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install packages
+        run: pip install requests beautifulsoup4
+
+      - name: Read Footballi standings
+        run: |
+          python - <<'PY'
+          import requests
+          from bs4 import BeautifulSoup
+
+          url = "https://footballi.net/competition/14/لیگ-برتر-خلیج-فارس/standing"
+
+          headers = {
+              "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"
+          }
+
+          response = requests.get(url, headers=headers, timeout=30)
+          print("HTTP STATUS:", response.status_code)
+          response.raise_for_status()
+
+          soup = BeautifulSoup(response.text, "html.parser")
+
+          print("PAGE TITLE:", soup.title.get_text(strip=True) if soup.title else "Not found")
+
+          tables = soup.find_all("table")
+          print("TABLE COUNT:", len(tables))
+
+          for number, table in enumerate(tables, 1):
+              rows = table.find_all("tr")
+              print(f"\nTABLE {number} - ROWS: {len(rows)}")
+
+              for row in rows:
+                  cells = row.find_all(["th", "td"])
+                  values = [
+                      cell.get_text(" ", strip=True)
+                      for cell in cells
+                  ]
+                  if values:
+                      print(" | ".join(values))
+
+          if not tables:
+              print("\nNO HTML TABLE FOUND")
+              print(soup.get_text(" ", strip=True)[-10000:])
+          PY
