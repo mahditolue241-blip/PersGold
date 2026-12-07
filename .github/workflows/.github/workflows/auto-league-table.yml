@@ -1,0 +1,164 @@
+
+name: Auto Update PersGold League Table
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 */6 * * *"
+
+jobs:
+  update-table:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install packages
+        run: pip install requests beautifulsoup4
+
+      - name: Fetch Footballi standings
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: |
+          python - <<'PY'
+          import os
+          import re
+          import requests
+          from bs4 import BeautifulSoup
+
+          base = os.environ["SUPABASE_URL"].rstrip("/")
+          key = os.environ["SUPABASE_SECRET_KEY"]
+
+          if not base or not key:
+              raise RuntimeError("Supabase secrets are missing")
+
+          url = "https://footballi.net/competition/14/لیگ-برتر-خلیج-فارس/standing"
+          response = requests.get(
+              url,
+              headers={"User-Agent": "Mozilla/5.0"},
+              timeout=40
+          )
+          response.raise_for_status()
+
+          soup = BeautifulSoup(response.text, "html.parser")
+          teams = []
+
+          for table in soup.find_all("table"):
+              for tr in table.find_all("tr"):
+                  cells = [
+                      c.get_text(" ", strip=True)
+                      for c in tr.find_all(["th", "td"])
+                  ]
+
+                  if len(cells) < 8:
+                      continue
+
+                  first = re.sub(r"\s+", " ", cells[0]).strip()
+                  m = re.match(r"^(\d+)\s+(.+)$", first)
+
+                  if not m:
+                      continue
+
+                  position = int(m.group(1))
+                  name = m.group(2).strip()
+
+                  played, wins, draws, losses, gd = map(int, cells[1:6])
+
+                  goals = re.fullmatch(
+                      r"\s*(\d+)\s*[-–]\s*(\d+)\s*",
+                      cells[6]
+                  )
+
+                  if not goals:
+                      raise RuntimeError(
+                          f"Invalid goals for {name}: {cells[6]}"
+                      )
+
+                  gf, ga = map(int, goals.groups())
+                  points = int(cells[7])
+
+                  teams.append({
+                      "position": position,
+                      "team_name": name,
+                      "played": played,
+                      "wins": wins,
+                      "draws": draws,
+                      "losses": losses,
+                      "goals_for": gf,
+                      "goals_against": ga,
+                      "goal_difference": gd,
+                      "points": points
+                  })
+
+          teams.sort(key=lambda x: x["position"])
+
+          if len(teams) != 18:
+              raise RuntimeError(
+                  f"Expected 18 teams, found {len(teams)}"
+              )
+
+          if [t["position"] for t in teams] != list(range(1, 19)):
+              raise RuntimeError("Invalid team positions")
+
+          def normalize(value):
+              value = str(value).replace("ي", "ی").replace("ك", "ک")
+              value = re.sub(r"[\u064B-\u065F\u0670]", "", value)
+              return re.sub(r"\s+", "", value)
+
+          headers = {
+              "apikey": key,
+              "Authorization": "Bearer " + key,
+              "Content-Type": "application/json"
+          }
+
+          result = requests.get(
+              base + "/rest/v1/league_teams?select=id,team_name",
+              headers=headers,
+              timeout=30
+          )
+          result.raise_for_status()
+          existing = result.json()
+
+          by_name = {
+              normalize(row["team_name"]): row
+              for row in existing
+          }
+
+          missing = [
+              t["team_name"]
+              for t in teams
+              if normalize(t["team_name"]) not in by_name
+          ]
+
+          if len(existing) != 18 or missing:
+              raise RuntimeError(
+                  "Team names mismatch. No updates made. "
+                  + repr(missing)
+              )
+
+          for team in teams:
+              row = by_name[normalize(team["team_name"])]
+
+              update = requests.patch(
+                  base + "/rest/v1/league_teams?id=eq." + str(row["id"]),
+                  headers={
+                      **headers,
+                      "Prefer": "return=minimal"
+                  },
+                  json=team,
+                  timeout=30
+              )
+              update.raise_for_status()
+
+          print("SUCCESS: 18 teams updated from Footballi.")
+          for team in teams:
+              print(
+                  team["position"],
+                  team["team_name"],
+                  team["points"]
+              )
+          PY
